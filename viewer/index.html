@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>レーザーポインター(表示側)</title>
 <script>
   // ★ 中継サーバーの URL(デプロイ後に書き換える)
@@ -35,6 +36,8 @@
   .led.on { background: #22c55e; }
   .led.wait { background: #eab308; }
   button { font: inherit; }
+  #full { font-size: 14px; background: #374151; color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; }
+  #full[hidden] { display: none; }
   #newRoom { background: none; border: 1px solid #666; color: #aaa; border-radius: 8px; padding: 6px 12px; }
   #error { color: #f87171; }
 </style>
@@ -62,6 +65,7 @@
   <span id="room"></span>
   <span id="page"></span>
   <label for="file">PDF</label>
+  <button id="full" type="button">全画面</button>
 </div>
 
 <script type="module">
@@ -168,6 +172,27 @@ window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(render, 150);
 });
+
+// ---------- 全画面表示 ----------
+const root = document.documentElement;
+const fullElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+const enterFull = root.requestFullscreen || root.webkitRequestFullscreen;
+const exitFull = document.exitFullscreen || document.webkitExitFullscreen;
+
+// ホーム画面から開いたときは、もともとタブが出ないのでボタンを隠す
+$('full').hidden = navigator.standalone === true;
+
+$('full').addEventListener('click', async () => {
+  try {
+    if (fullElement()) await exitFull.call(document);
+    else await enterFull.call(root);
+  } catch {
+    alert('このブラウザでは全画面にできません。共有ボタンから「ホーム画面に追加」して、そのアイコンから開いてください');
+  }
+});
+for (const name of ['fullscreenchange', 'webkitfullscreenchange']) {
+  document.addEventListener(name, () => { $('full').textContent = fullElement() ? '全画面を終了' : '全画面'; });
+}
 
 // ---------- 赤い点 ----------
 let target = null;  // 受け取った座標(0〜1)
