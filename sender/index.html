@@ -77,7 +77,7 @@ const SEND_INTERVAL = 25; // 送信間隔の下限(ミリ秒)。約40fps
 const $ = (id) => document.getElementById(id);
 
 // ---------- 姿勢 → 座標 ----------
-let angles = null;   // 最新の {beta, gamma}
+let angles = null;   // 最新の {yaw, pitch}(先端が指す向き。右と上が正、単位は度)
 let origin = null;   // 「中央」とする姿勢
 let lastSent = '';
 
@@ -89,15 +89,15 @@ function position() {
   if (!angles) return null;
   if (!origin) origin = { ...angles };
   const half = HALF_RANGE / Number($('sens').value);
-  let dx = wrap(angles.gamma - origin.gamma, 180) / (2 * half); // 右に傾けると右へ
-  let dy = -wrap(angles.beta - origin.beta, 360) / (2 * half);  // 先端を上げると上へ
+  let dx = wrap(angles.yaw - origin.yaw, 360) / (2 * half);  // 先端を右に振ると右へ
+  let dy = -(angles.pitch - origin.pitch) / (2 * half);      // 先端を上げると上へ
   if ($('invertX').checked) dx = -dx;
   if ($('invertY').checked) dy = -dy;
   return { x: clamp01(0.5 + dx), y: clamp01(0.5 + dy) };
 }
 
-function setAngles(beta, gamma) {
-  angles = { beta, gamma };
+function setAngles(yaw, pitch) {
+  angles = { yaw, pitch };
   $('center').disabled = false;
 }
 
@@ -110,7 +110,7 @@ function tick(time) {
   const p = position();
   if (!p) return;
   const msg = { type: 'move', x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 };
-  $('readout').textContent = `x ${msg.x.toFixed(3)}  y ${msg.y.toFixed(3)}  (β ${angles.beta.toFixed(0)}° γ ${angles.gamma.toFixed(0)}°)`;
+  $('readout').textContent = `x ${msg.x.toFixed(3)}  y ${msg.y.toFixed(3)}  (左右 ${wrap(angles.yaw - origin.yaw, 360).toFixed(0)}° 上下 ${(angles.pitch - origin.pitch).toFixed(0)}°)`;
   const key = `${msg.x},${msg.y}`;
   if (key === lastSent) return;
   if (send(msg)) lastSent = key;
@@ -122,14 +122,26 @@ $('center').addEventListener('click', () => {
 });
 
 // ---------- ジャイロ ----------
+const RAD = Math.PI / 180;
+
+// iPhone の上端が指している方向を、水平の向き(yaw)と上下の角度(pitch)にする。
+// 上端を軸にしたひねり(gamma)では方向が変わらないので、alpha と beta だけで決まる
+function pointing(alpha, beta) {
+  const a = alpha * RAD, b = beta * RAD;
+  const east = -Math.sin(a) * Math.cos(b);
+  const north = Math.cos(a) * Math.cos(b);
+  return { yaw: Math.atan2(east, north) / RAD, pitch: Math.asin(Math.sin(b)) / RAD };
+}
+
 let gotSensor = false;
 
 function onOrientation(e) {
-  if ($('mouse').checked || e.beta === null || e.gamma === null) return;
+  if ($('mouse').checked || e.alpha === null || e.beta === null) return;
   gotSensor = true;
-  setAngles(e.beta, e.gamma);
-  // 立てて持つとガンマが不安定になるので知らせる
-  $('message').textContent = Math.abs(e.beta) > 70 ? 'iPhone を水平に近づけて持ってください' : '';
+  const d = pointing(e.alpha, e.beta);
+  setAngles(d.yaw, d.pitch);
+  // 先端が真上や真下に近いと、左右の向きが定まらないので知らせる
+  $('message').textContent = Math.abs(d.pitch) > 70 ? 'iPhone を水平に近づけて持ってください' : '';
 }
 
 $('start').addEventListener('click', async () => {
@@ -165,7 +177,7 @@ function toggleMouse() {
   origin = null;
   angles = null;
   if ($('mouse').checked) {
-    origin = { beta: 0, gamma: 0 };
+    origin = { yaw: 0, pitch: 0 };
     setAngles(0, 0);
   }
 }
@@ -176,7 +188,7 @@ $('pad').addEventListener('pointermove', (e) => {
   const r = $('pad').getBoundingClientRect();
   const u = clamp01((e.clientX - r.left) / r.width);
   const v = clamp01((e.clientY - r.top) / r.height);
-  setAngles((0.5 - v) * 60, (u - 0.5) * 60);
+  setAngles((u - 0.5) * 60, (0.5 - v) * 60);
 });
 
 // ---------- ページ送り ----------
